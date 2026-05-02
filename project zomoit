@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Apocalipsis PRO - Ejecución Garantizada</title>
+    <style>
+        body { margin:0; overflow:hidden; background:#000; font-family:Arial; }
+        canvas { display:block; }
+        #overlay {
+            position:absolute; width:100%; height:100%;
+            background:rgba(0,0,0,0.8); color:white;
+            display:flex; justify-content:center; align-items:center;
+            flex-direction:column; text-align:center;
+        }
+        button { padding:15px 30px; font-size:20px; cursor:pointer; background:#800; color:white; border:none; border-radius:5px; }
+    </style>
+</head>
+<body>
+
+<div id="overlay">
+    <h1>ZONA INFECTADA</h1>
+    <p>WASD para moverte | Mouse para disparar</p>
+    <button onclick="start()">INICIAR JUEGO</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let running = false;
+let keys = {}, bullets = [], zombies = [], particles = [];
+
+// Imágenes
+const playerImg = new Image();
+playerImg.src = "player.png"; 
+
+const zombieImg = new Image();
+zombieImg.src = "zombie.png"; 
+
+let imagesLoaded = false;
+let loadedCount = 0;
+[playerImg, zombieImg].forEach(img => {
+    img.onload = () => { loadedCount++; if(loadedCount === 2) imagesLoaded = true; };
+    img.onerror = () => console.warn("Imagen no encontrada: " + img.src + ". Usando placeholders.");
+});
+
+const player = { x: canvas.width/2, y: canvas.height/2, speed: 4, health: 100, angle: 0 };
+
+function start() {
+    document.getElementById("overlay").style.display = "none";
+    running = true;
+}
+
+document.addEventListener("keydown", e => keys[e.key.toLowerCase()] = true);
+document.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+canvas.addEventListener("mousemove", e => {
+    player.angle = Math.atan2(e.clientY - player.y, e.clientX - player.x);
+});
+canvas.addEventListener("mousedown", () => {
+    if(!running) return;
+    bullets.push({ x: player.x, y: player.y, vx: Math.cos(player.angle)*10, vy: Math.sin(player.angle)*10 });
+});
+
+function spawnZombie() {
+    const side = Math.random()*4|0;
+    let x, y;
+    if(side==0){x=-30; y=Math.random()*canvas.height;}
+    else if(side==1){x=canvas.width+30; y=Math.random()*canvas.height;}
+    else if(side==2){x=Math.random()*canvas.width; y=-30;}
+    else {x=Math.random()*canvas.width; y=canvas.height+30;}
+    zombies.push({ x, y, speed: 1 + Math.random(), health: 2 });
+}
+
+function update() {
+    if(!running) return;
+
+    if(keys["w"]) player.y -= player.speed;
+    if(keys["s"]) player.y += player.speed;
+    if(keys["a"]) player.x -= player.speed;
+    if(keys["d"]) player.x += player.speed;
+
+    bullets.forEach((b, i) => {
+        b.x += b.vx; b.y += b.vy;
+        if(b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) bullets.splice(i, 1);
+    });
+
+    zombies.forEach((z, zi) => {
+        let dx = player.x - z.x, dy = player.y - z.y;
+        let dist = Math.hypot(dx, dy);
+        z.x += (dx/dist) * z.speed;
+        z.y += (dy/dist) * z.speed;
+
+        if(dist < 25) player.health -= 0.2;
+
+        bullets.forEach((b, bi) => {
+            if(Math.hypot(b.x - z.x, b.y - z.y) < 20) {
+                z.health--;
+                bullets.splice(bi, 1);
+                if(z.health <= 0) zombies.splice(zi, 1);
+            }
+        });
+    });
+
+    if(zombies.length < 10) spawnZombie();
+    if(player.health <= 0) location.reload();
+}
+
+function draw() {
+    ctx.fillStyle = "#111";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Dibujar Jugador
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.rotate(player.angle);
+    if (imagesLoaded) {
+        ctx.drawImage(playerImg, -32, -32, 64, 64);
+    } else {
+        ctx.fillStyle = "cyan";
+        ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "white"; ctx.fillRect(10, -2, 15, 4); // Cañón
+    }
+    ctx.restore();
+
+    // Dibujar Zombies
+    zombies.forEach(z => {
+        if (imagesLoaded) {
+            ctx.drawImage(zombieImg, 0, 0, 128, 128, z.x-32, z.y-32, 64, 64);
+        } else {
+            ctx.fillStyle = "red";
+            ctx.fillRect(z.x-15, z.y-15, 30, 30);
+        }
+    });
+
+    // Balas
+    ctx.fillStyle = "yellow";
+    bullets.forEach(b => { ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, Math.PI*2); ctx.fill(); });
+
+    // Vida
+    ctx.fillStyle = "red";
+    ctx.fillRect(20, 20, player.health * 2, 20);
+}
+
+function loop() { update(); draw(); requestAnimationFrame(loop); }
+loop();
+</script>
+</body>
+</html>
